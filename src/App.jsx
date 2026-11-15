@@ -63,6 +63,7 @@ function Home({ dark, setDark, go }) {
           {d}{d === suggested && <span className="block text-xs font-normal opacity-80">Suggested</span>}
         </button>
       ))}
+      <button onClick={() => go({ name: 'workout', day: 'home' })} className={`${big} w-full h-16 text-xl bg-white dark:bg-zinc-900`}>🏠 At home <span className="text-xs font-normal opacity-70">full body</span></button>
       <div className={card}>
         <p className="font-semibold mb-2">Log bodyweight (optional)</p>
         <div className="flex gap-2">
@@ -131,7 +132,7 @@ function Workout({ day, onExit }) {
     <div className="space-y-4 pt-4 pb-32">
       <div className="flex justify-between items-center">
         <button className="h-11 px-3 text-blue-600" onClick={onExit}>‹ Back</button>
-        <h1 className="text-2xl font-bold capitalize">{day} day</h1><span className="w-16" />
+        <h1 className="text-2xl font-bold capitalize">{day === 'home' ? 'At-home workout' : `${day} day`}</h1><span className="w-16" />
       </div>
       {err && <p className="text-red-500 text-sm">{err}</p>}
       {rx.map((p, idx) => skipped[p.slot_id] ? (
@@ -146,7 +147,7 @@ function Workout({ day, onExit }) {
                 {p.mode === 'calibrate' ? '📏 Find your working weight' : `Target ${p.target_weight} lb${p.exercise.is_bodyweight ? ' added' : ''}`} · {p.rep_min}–{p.rep_max} reps
               </p>
             </div>
-            <button className="h-11 px-3 text-sm text-zinc-500" onClick={() => setSkipped((s) => ({ ...s, [p.slot_id]: true }))}>Skip</button>
+            <button className="h-12 px-4 shrink-0 rounded-xl border border-zinc-300 dark:border-zinc-700 font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95" onClick={() => setSkipped((s) => ({ ...s, [p.slot_id]: true }))}>Skip</button>
           </div>
           {Array.from({ length: p.sets }, (_, i) => {
             const v = vals[key(p, i)] ?? {};
