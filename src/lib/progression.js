@@ -9,7 +9,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const roundTo = (x, step) => Math.round(x / step) * step;
 const fill = (n, v) => Array(n).fill(v);
-const bump = (reps, slot) => reps.map((r) => clamp(r + 1, slot.rep_min, slot.rep_max));
+const bump = (reps, slot, open = false) => reps.map((r) => clamp(r + 1, slot.rep_min, open ? Infinity : slot.rep_max));
 
 /** What to show for a slot today. st = exercise_state row or undefined. */
 export function prescribeFor(slot, exercise, st) {
@@ -31,18 +31,20 @@ export function evaluate(state, slot, ex, logged) {
   const prior = state.last_weight === weight ? state.last_total_reps ?? 0 : 0;
   const base = { ...state, status: 'active', current_weight: weight, last_weight: weight, last_total_reps: total };
 
-  if (reps.every((r) => r >= slot.rep_max))
+  // No weight to add (bodyweight move, or at the dumbbell cap): keep asking for more reps instead
+  const canAdd = ex.increment > 0 && (ex.max_weight == null || weight + ex.increment <= ex.max_weight);
+  if (canAdd && reps.every((r) => r >= slot.rep_max))
     return { outcome: 'weight_up', state: { ...base, current_weight: weight + ex.increment, target_reps: fill(slot.sets, slot.rep_min), stall_count: 0 } };
 
   if (Math.min(...reps) >= slot.rep_min && total > prior)
-    return { outcome: 'progressed', state: { ...base, target_reps: bump(reps, slot), stall_count: 0 } };
+    return { outcome: 'progressed', state: { ...base, target_reps: bump(reps, slot, !canAdd), stall_count: 0 } };
 
   const stall = (state.stall_count ?? 0) + 1;
   if (stall >= MAX_STALLS)
-    return { outcome: 'rotate', state: { ...base, target_reps: bump(reps, slot), stall_count: stall } };
+    return { outcome: 'rotate', state: { ...base, target_reps: bump(reps, slot, !canAdd), stall_count: stall } };
   if (stall === 2)
-    return { outcome: 'deload', state: { ...base, current_weight: Math.max(0, roundTo(weight * 0.9, ex.increment)), target_reps: fill(slot.sets, slot.rep_min), stall_count: stall } };
-  return { outcome: 'held', state: { ...base, target_reps: bump(reps, slot), stall_count: stall } };
+    return { outcome: 'deload', state: { ...base, current_weight: Math.max(0, (ex.increment > 0 ? roundTo(weight * 0.9, ex.increment) : weight)), target_reps: fill(slot.sets, slot.rep_min), stall_count: stall } };
+  return { outcome: 'held', state: { ...base, target_reps: bump(reps, slot, !canAdd), stall_count: stall } };
 }
 
 /** First session of an exercise: whatever you lifted becomes the working weight. */
