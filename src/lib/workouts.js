@@ -4,6 +4,12 @@ import { calibrate, evaluate, pickRotation, prescribeFor } from './progression.j
 const q = async (p) => { const { data, error } = await p; if (error) throw error; return data; };
 const uid = async (sb) => (await sb.auth.getUser()).data.user.id;
 
+// A "day" runs 3:00am to 3:00am (your phone's local time), so a 1am workout counts toward the previous day.
+export const workoutDay = (d = new Date()) => {
+  const s = new Date(d.getTime() - 3 * 3600 * 1000);
+  return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
+};
+
 /** Day trained longest ago (never-trained first, in push/pull/legs order). */
 export async function getSuggestedDay(sb) {
   const rows = await q(sb.from('workout_sessions').select('day_type,finished_at').not('finished_at', 'is', null));
@@ -45,7 +51,7 @@ export async function getTodayPrescription(sb, dayType) {
 }
 
 export async function startSession(sb, dayType) {
-  return (await q(sb.from('workout_sessions').insert({ day_type: dayType }).select().single())).id;
+  return (await q(sb.from('workout_sessions').insert({ day_type: dayType, workout_date: workoutDay() }).select().single())).id;
 }
 
 /** Log or edit a set (upsert). Skipping an exercise = just log nothing for it. */
@@ -60,7 +66,7 @@ export async function logSet(sb, sessionId, p, setNumber, actual) {
 export const undoSet = (sb, sessionId, p, setNumber) =>
   q(sb.from('set_logs').delete().match({ session_id: sessionId, slot_id: p.slot_id, exercise_id: p.exercise.id, set_number: setNumber }));
 
-export async function logBodyweight(sb, weight, date = new Date().toISOString().slice(0, 10)) {
+export async function logBodyweight(sb, weight, date = workoutDay()) {
   return q(sb.from('body_weight_logs').upsert({ user_id: await uid(sb), logged_on: date, weight }, { onConflict: 'user_id,logged_on' }));
 }
 
