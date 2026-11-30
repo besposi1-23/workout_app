@@ -19,6 +19,8 @@ export function prescribeFor(slot, exercise, st) {
     sets: slot.sets, rep_min: slot.rep_min, rep_max: slot.rep_max, optional: slot.optional,
     target_weight: calibrating ? null : st.current_weight,
     target_reps: calibrating ? fill(slot.sets, slot.rep_min) : st.target_reps,
+    stall_count: calibrating ? 0 : (st.stall_count ?? 0),
+    last_progressed_at: st?.last_progressed_at ?? null,
   };
 }
 
