@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { sb } from '../lib/supabase';
 import { exportWorkoutData } from '../lib/exportData';
 import { BottomSheet, btnBase } from './ui';
 import { DownloadIcon, MoonIcon, SunIcon } from './Icons';
@@ -7,7 +6,7 @@ import { DownloadIcon, MoonIcon, SunIcon } from './Icons';
 const COMPOUND_OPTS = [90, 120, 150, 180];
 const ISOLATION_OPTS = [60, 75, 90, 120];
 
-export default function SettingsSheet({ open, onClose, settings, onUpdateSettings, userEmail }) {
+export default function SettingsSheet({ open, onClose, settings, onUpdateSettings }) {
   const [exporting, setExporting] = useState(null);
   const [status, setStatus] = useState('');
 
@@ -15,7 +14,7 @@ export default function SettingsSheet({ open, onClose, settings, onUpdateSetting
     setExporting(format);
     setStatus('');
     try {
-      const { setsCount, bwCount } = await exportWorkoutData(sb, format);
+      const { setsCount, bwCount } = await exportWorkoutData(format);
       setStatus(`Exported ${setsCount} sets and ${bwCount} bodyweight logs (${format.toUpperCase()}).`);
     } catch (e) {
       setStatus(e.message || 'Export failed');
@@ -25,7 +24,7 @@ export default function SettingsSheet({ open, onClose, settings, onUpdateSetting
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Settings" subtitle={userEmail || 'Signed in'}>
+    <BottomSheet open={open} onClose={onClose} title="Settings" subtitle="Local SQLite · Private Tailscale server">
       <div className="space-y-5">
         {/* Appearance */}
         <div className="flex items-center justify-between">
@@ -89,7 +88,7 @@ export default function SettingsSheet({ open, onClose, settings, onUpdateSetting
           <div className="flex items-center justify-between pt-1">
             <div>
               <p className="text-sm font-medium">Timer chime</p>
-              <p className="text-xs text-zinc-500">Play sound & vibrate when rest ends</p>
+              <p className="text-xs text-zinc-500">Play sound &amp; vibrate when rest ends</p>
             </div>
             <button
               type="button"
@@ -130,20 +129,6 @@ export default function SettingsSheet({ open, onClose, settings, onUpdateSetting
             </button>
           </div>
           {status && <p className="text-xs text-zinc-500">{status}</p>}
-        </div>
-
-        {/* Sign out */}
-        <div className="border-t border-zinc-200/70 dark:border-zinc-800 pt-4">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              sb.auth.signOut();
-            }}
-            className={`${btnBase} w-full h-12 text-sm bg-red-500/10 text-red-600 dark:text-red-400`}
-          >
-            Sign out
-          </button>
         </div>
       </div>
     </BottomSheet>

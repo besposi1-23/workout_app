@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { sb } from '../lib/supabase';
 import {
   calcE1RM,
   discardSession,
   finishSession,
   getActiveSession,
   getLastSetsBatch,
+  getPRs,
   getTodayPrescription,
   logSetSafe,
   startSession,
@@ -99,16 +99,17 @@ export default function WorkoutView({
     let mounted = true;
     (async () => {
       try {
-        const [prescription, existingActive, prRes] = await Promise.all([
-          getTodayPrescription(sb, day),
-          resumeSession ? Promise.resolve(resumeSession) : getActiveSession(sb, day),
-          sb.from('exercise_prs').select('*'),
+        const [prescription, existingActive, prRows] = await Promise.all([
+          getTodayPrescription(day),
+          resumeSession ? Promise.resolve(resumeSession) : getActiveSession(day),
+          getPRs(),
         ]);
         if (!mounted) return;
 
         let workingRx = prescription;
         const hydratedVals = {};
         const hydratedNotes = {};
+        const prMap = Object.fromEntries((prRows ?? []).map((r) => [r.exercise_id, r.best_e1rm]));
 
         if (existingActive) {
           setSid(existingActive.id);
@@ -131,7 +132,6 @@ export default function WorkoutView({
             };
           });
 
-          const prMap = Object.fromEntries((prRes.data ?? []).map((r) => [r.exercise_id, r.best_e1rm]));
           for (const l of logged) {
             const k = `${l.slot_id}:${l.exercise_id}:${l.set_number - 1}`;
             hydratedVals[k] = {
@@ -148,11 +148,11 @@ export default function WorkoutView({
         setRx(workingRx);
         setVals(hydratedVals);
         setOpenNotes(hydratedNotes);
-        setPrs(Object.fromEntries((prRes.data ?? []).map((r) => [r.exercise_id, r.best_e1rm])));
+        setPrs(prMap);
 
         // Batch-fetch "last time" sets for all exercises & alternatives
         const allIds = workingRx.flatMap((p) => [p.exercise.id, ...p.alternatives.map((a) => a.exercise.id)]);
-        const lastMap = await getLastSetsBatch(sb, allIds, existingActive?.id ?? null);
+        const lastMap = await getLastSetsBatch(allIds, existingActive?.id ?? null);
         if (mounted) setLastSetsMap(lastMap);
       } catch (e) {
         if (mounted) setErr(e.message || 'Could not load workout');
@@ -192,7 +192,7 @@ export default function WorkoutView({
   async function ensureSession() {
     if (sid) return sid;
     if (!sidPromiseRef.current) {
-      sidPromiseRef.current = startSession(sb, day)
+      sidPromiseRef.current = startSession(day)
         .then((id) => {
           setSid(id);
           return id;
@@ -214,7 +214,7 @@ export default function WorkoutView({
     clearTimeout(editTimersRef.current[k]);
     editTimersRef.current[k] = setTimeout(async () => {
       try {
-        await logSetSafe(sb, sid, p, i + 1, { weight: w, reps: r, notes: nextVal.notes?.trim() || null });
+        await logSetSafe(sid, p, i + 1, { weight: w, reps: r, notes: nextVal.notes?.trim() || null });
         onQueueChange?.();
       } catch (e) {
         setErr(e.message || 'Could not update set');
@@ -233,7 +233,7 @@ export default function WorkoutView({
           const w = parseFloat(next.w ?? p.target_weight ?? (p.exercise.is_bodyweight ? 0 : NaN));
           const r = parseInt(next.r ?? p.target_reps[i], 10);
           if (!Number.isNaN(w) && r > 0 && sid) {
-            logSetSafe(sb, sid, p, i + 1, { weight: w, reps: r, notes: next.notes?.trim() || null })
+            logSetSafe(sid, p, i + 1, { weight: w, reps: r, notes: next.notes?.trim() || null })
               .then(() => onQueueChange?.())
               .catch((e) => setErr(e.message || 'Could not update set'));
           }
@@ -276,7 +276,7 @@ export default function WorkoutView({
     try {
       if (v.done) {
         if (sid) {
-          await undoSetSafe(sb, sid, p, i + 1);
+          await undoSetSafe(sid, p, i + 1);
           onQueueChange?.();
         }
         setVals((x) => ({ ...x, [k]: { ...v, done: false, pr: false } }));
@@ -289,7 +289,7 @@ export default function WorkoutView({
       }
       setErr('');
       const sessionId = await ensureSession();
-      await logSetSafe(sb, sessionId, p, i + 1, {
+      await logSetSafe(sessionId, p, i + 1, {
         weight: w,
         reps: r,
         notes: v.notes?.trim() || null,
@@ -343,7 +343,7 @@ export default function WorkoutView({
         setSummary({ outcomes: [], durationSec: Math.floor((Date.now() - startedAt) / 1000), setsDone: 0, volume: 0 });
         return;
       }
-      const outcomes = await finishSession(sb, sid);
+      const outcomes = await finishSession(sid);
       onQueueChange?.();
       setRest(null);
       setSummary({
@@ -362,7 +362,7 @@ export default function WorkoutView({
   async function handleDiscard() {
     try {
       if (sid) {
-        await discardSession(sb, sid);
+        await discardSession(sid);
         onQueueChange?.();
       }
       onExit();

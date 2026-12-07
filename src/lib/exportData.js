@@ -1,4 +1,4 @@
-// Export all user workout data to CSV or JSON without modifying any database state.
+// Export all workout data from the local server to CSV or JSON.
 
 function escapeCsvCell(value) {
   if (value === null || value === undefined) return '';
@@ -29,36 +29,19 @@ function downloadFile(filename, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function exportWorkoutData(sb, format = 'csv') {
-  const [sessionsRes, setsRes, bwRes, exRes, stateRes] = await Promise.all([
-    sb.from('workout_sessions').select('*').order('started_at', { ascending: false }),
-    sb.from('set_logs').select('*').order('completed_at', { ascending: false }),
-    sb.from('body_weight_logs').select('*').order('logged_on', { ascending: false }),
-    sb.from('exercises').select('id,name,muscle_group,pool,is_bodyweight'),
-    sb.from('exercise_state').select('*'),
-  ]);
+export async function exportWorkoutData(format = 'csv') {
+  const res = await fetch('/api/export');
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const payload = await res.json();
 
-  for (const r of [sessionsRes, setsRes, bwRes, exRes, stateRes]) {
-    if (r.error) throw r.error;
-  }
-
-  const sessions = sessionsRes.data ?? [];
-  const sets = setsRes.data ?? [];
-  const bodyweight = bwRes.data ?? [];
-  const exercises = exRes.data ?? [];
-  const exerciseState = stateRes.data ?? [];
+  const sessions = payload.sessions ?? [];
+  const sets = payload.set_logs ?? [];
+  const bodyweight = payload.body_weight_logs ?? [];
+  const exercises = payload.exercises ?? [];
 
   const dateStamp = new Date().toISOString().slice(0, 10);
 
   if (format === 'json') {
-    const payload = {
-      exported_at: new Date().toISOString(),
-      sessions,
-      set_logs: sets,
-      body_weight_logs: bodyweight,
-      exercise_state: exerciseState,
-      exercises,
-    };
     downloadFile(`lift-log-export-${dateStamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
     return { setsCount: sets.length, bwCount: bodyweight.length };
   }

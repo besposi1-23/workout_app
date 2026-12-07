@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { sb } from '../lib/supabase';
 import { discardSession, getWorkoutHistory, updateSetLog } from '../lib/workouts';
 import {
   Badge,
@@ -57,7 +56,7 @@ export default function HistoryView({ onOpenSettings }) {
 
   useEffect(() => {
     let mounted = true;
-    getWorkoutHistory(sb, 50)
+    getWorkoutHistory(50)
       .then((res) => { if (mounted) setData(res); })
       .catch((e) => { if (mounted) setErr(e.message || 'Could not load history'); });
     return () => { mounted = false; };
@@ -81,7 +80,7 @@ export default function HistoryView({ onOpenSettings }) {
 
     setSavingEdit(true);
     try {
-      const updated = await updateSetLog(sb, editingSet.id, {
+      const updated = await updateSetLog(editingSet.id, {
         actual_weight: w,
         actual_reps: r,
         notes: editNotes.trim() || null,
@@ -105,7 +104,7 @@ export default function HistoryView({ onOpenSettings }) {
   async function handleDeleteSession() {
     if (!selected) return;
     try {
-      await discardSession(sb, selected.id);
+      await discardSession(selected.id);
       setData((prev) => ({ ...prev, sessions: prev.sessions.filter((s) => s.id !== selected.id) }));
       setConfirmDelete(false);
       setSelectedId(null);

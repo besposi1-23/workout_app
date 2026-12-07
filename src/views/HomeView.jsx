@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
-import { sb } from '../lib/supabase';
 import {
   discardSession,
-  getActiveSession,
-  getRecentBodyweight,
-  getSuggestedDay,
+  getDashboard,
   logBodyweight,
 } from '../lib/workouts';
 import {
@@ -36,27 +33,17 @@ export default function HomeView({ onStartWorkout, onOpenSettings, offline, pend
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      try {
-        const [sug, active, bwRows, sessionsRes] = await Promise.all([
-          getSuggestedDay(sb),
-          getActiveSession(sb),
-          getRecentBodyweight(sb, 1),
-          sb.from('workout_sessions').select('day_type,finished_at').not('finished_at', 'is', null).order('finished_at', { ascending: false }).limit(30),
-        ]);
+    getDashboard()
+      .then((d) => {
         if (!mounted) return;
-        setSuggested(sug);
-        setActiveSession(active);
-        setLatestBw(bwRows[0] ?? null);
-        const byDay = {};
-        for (const s of sessionsRes.data ?? []) {
-          if (!byDay[s.day_type]) byDay[s.day_type] = s.finished_at;
-        }
-        setLastByDay(byDay);
-      } catch (e) {
+        setSuggested(d.suggested);
+        setActiveSession(d.activeSession);
+        setLatestBw(d.latestBodyweight);
+        setLastByDay(d.lastByDay ?? {});
+      })
+      .catch((e) => {
         if (mounted) setMsg(e.message || 'Could not load dashboard');
-      }
-    })();
+      });
     return () => { mounted = false; };
   }, []);
 
@@ -70,7 +57,7 @@ export default function HomeView({ onStartWorkout, onOpenSettings, offline, pend
     setSavingBw(true);
     setMsg('');
     try {
-      await logBodyweight(sb, val);
+      await logBodyweight(val);
       setLatestBw({ weight: val, logged_on: new Date().toISOString().slice(0, 10) });
       setMsg('Bodyweight saved');
       setBw('');
@@ -85,7 +72,7 @@ export default function HomeView({ onStartWorkout, onOpenSettings, offline, pend
     if (!activeSession || discarding) return;
     setDiscarding(true);
     try {
-      await discardSession(sb, activeSession.id);
+      await discardSession(activeSession.id);
       setActiveSession(null);
     } catch (e) {
       setMsg(e.message || 'Could not discard workout');

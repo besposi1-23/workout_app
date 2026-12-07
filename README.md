@@ -1,42 +1,76 @@
 # Lift Log (`workout_app`)
 
-A mobile-first, iPhone-ready Progressive Web App (PWA) for strength training built with **React**, **Vite**, **Tailwind CSS**, and **Supabase**.
+A private, self-hosted iPhone Progressive Web App (PWA) for strength training built with **React**, **Vite**, **Tailwind CSS**, **Express**, and **SQLite** — designed to run 24/7 on a **Raspberry Pi over Tailscale** with zero cloud database pauses and no login screen.
 
 ## Features
 - **Double-Progression Engine:** Automatically calibrates working weights, prescribes rep and weight increases, runs a 3-step stall ladder (repeat → 10% deload → pool rotation), and handles bodyweight / max-weight caps.
 - **Gym-Ready Workout Logging:**
-  - Suggested Push / Pull / Legs rotation plus an At-home full-body option
+  - Suggested Push / Pull / Legs rotation plus At-home full-body workouts
   - Quick `−` / `+` weight (stepped by exercise increment) and rep steppers
-  - "Last time" performance reference under every exercise and swap option
+  - "Last time" performance reference under every exercise & swap alternative
   - Per-set notes, live session timer, completion progress bar, and screen wake-lock
   - Active session recovery (resumes seamlessly if iOS Safari reloads mid-workout)
-  - Offline-resilient set queue that auto-syncs when your connection returns
-  - Upgraded rest timer with configurable compound/isolation defaults, `-15s / +30s` controls, progress bar, and chime
-- **Workout History:** Browse past sessions with duration, set count, and volume; inspect sets vs. targets; edit past sets inline.
+  - Offline-resilient set queue that auto-syncs when back online
+  - Upgraded rest timer with configurable compound/isolation defaults, `-15s / +30s`, progress bar, and chime
+- **Workout History & Inline Editing:** Browse past sessions with duration, sets, and volume; edit past sets inline.
 - **Progress & PRs:** Weekly consistency & streak tracker, 30-day sets per split, per-exercise e1RM / top-weight trend charts, bodyweight trend chart with 7-entry moving average, and searchable Personal Records.
-- **Data Portability:** One-tap CSV and JSON export of your full training and bodyweight history from Settings.
+- **Data Portability:** One-tap CSV and JSON export from Settings, plus WAL-safe SQLite backups.
 
-## Setup
+---
 
-### 1. Environment variables
-Copy `.env.example` to `.env` and add your Supabase credentials:
+## Raspberry Pi + Tailscale Setup
+
+### Prerequisites on the Pi
+1. **Tailscale** installed and connected, with **HTTPS Certificates** enabled in the [Tailscale Admin Console → DNS](https://login.tailscale.com/admin/dns).
+2. Either **Node.js 20/22** (recommended for native setup) or **Docker + Docker Compose**.
+
+### Option A: Native Node + `systemd` (Simplest)
 ```bash
-VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-public-key
+git clone https://github.com/besposi1-23/workout_app.git
+cd workout_app
+bash deploy/setup-pi.sh
+```
+This installs dependencies, builds the PWA, enables the `lift-log.service` background service (auto-starts on reboot), and exposes it over HTTPS via `tailscale serve --bg 3000`.
+
+### Option B: Docker Compose
+```bash
+git clone https://github.com/besposi1-23/workout_app.git
+cd workout_app
+docker compose up -d --build
+sudo tailscale serve --bg 3000
 ```
 
-### 2. Database migrations
-Run the SQL files in `supabase/migrations/` inside your Supabase **SQL Editor** in order:
-1. `supabase/migrations/001_init.sql` — initial tables, RLS policies, PR view, and exercise/slot seeds
-2. `supabase/migrations/002_sync_schema.sql` — idempotent sync (`home` day type, `workout_date`, `max_weight`, and performance indexes)
+---
 
-### 3. Local development & tests
+## Migrating Existing Data from Supabase (Zero Data Loss)
+
+Wake your Supabase project one last time, then run this on the Pi from the `workout_app` folder:
+
 ```bash
-npm install
-npm run dev      # start local dev server
-npm test         # run Vitest unit tests
-npm run build    # production build + PWA service worker
+npm run migrate:supabase -- \
+  --url https://YOUR-PROJECT.supabase.co \
+  --key YOUR_SUPABASE_ANON_KEY \
+  --email your-email@example.com \
+  --password "your-password"
 ```
 
-### 4. Install on iPhone
-Open the deployed URL in Safari → tap **Share** → **Add to Home Screen**.
+What this does:
+1. Pulls **all 7 tables** (`exercises`, `program_slots`, `slot_state`, `exercise_state`, `workout_sessions`, `set_logs`, `body_weight_logs`) with full pagination.
+2. Saves a raw JSON safety backup in `data/supabase-backup-YYYY-MM-DD.json`.
+3. Imports everything into `data/liftlog.db` in a single atomic transaction, preserving all UUIDs, current working weights, rotations, notes, and PRs.
+
+*(If running in Docker, run the migration inside the container: `docker compose exec lift-log npm run migrate:supabase -- --url ...`)*
+
+---
+
+## Daily SQLite Backups
+Add a daily 4:00 AM cron job (`crontab -e`) on your Pi:
+```cron
+0 4 * * * /home/pi/workout_app/deploy/backup-db.sh
+```
+This creates WAL-safe snapshots in `data/backups/` and keeps the last 14 days.
+
+## Install on iPhone
+1. Check your Pi's private HTTPS URL: `tailscale serve status` (e.g. `https://raspberrypi.tailXXXX.ts.net`).
+2. Make sure the **Tailscale** app is connected on your iPhone.
+3. Open that HTTPS URL in **Safari** → tap **Share** → **Add to Home Screen**.

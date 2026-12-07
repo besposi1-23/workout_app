@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { sb } from '../lib/supabase';
 import { calcE1RM, getProgressData } from '../lib/workouts';
 import { cardClass, fmtShortDate, SkeletonCard } from '../components/ui';
 import LineChart from '../components/LineChart';
@@ -36,7 +35,7 @@ export default function ProgressView({ onOpenSettings }) {
 
   useEffect(() => {
     let mounted = true;
-    getProgressData(sb)
+    getProgressData()
       .then((res) => { if (mounted) setData(res); })
       .catch((e) => { if (mounted) setErr(e.message || 'Could not load progress'); });
     return () => { mounted = false; };

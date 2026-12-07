@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { sb } from '../lib/supabase';
+import { getPRs } from '../lib/workouts';
 import { Badge, cardClass, DAY_STYLES, inputClass, SkeletonCard } from '../components/ui';
 import { SettingsIcon, TrophyIcon } from '../components/Icons';
 
@@ -13,28 +13,14 @@ export default function PRsView({ onOpenSettings }) {
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      try {
-        const [{ data: prs, error: e1 }, { data: ex, error: e2 }] = await Promise.all([
-          sb.from('exercise_prs').select('*'),
-          sb.from('exercises').select('id,name,muscle_group,is_bodyweight'),
-        ]);
-        if (e1) throw e1;
-        if (e2) throw e2;
-        const exMap = Object.fromEntries((ex ?? []).map((e) => [e.id, e]));
-        const merged = (prs ?? [])
-          .map((r) => ({
-            ...r,
-            name: exMap[r.exercise_id]?.name ?? 'Unknown exercise',
-            muscle_group: exMap[r.exercise_id]?.muscle_group ?? 'push',
-            is_bodyweight: exMap[r.exercise_id]?.is_bodyweight ?? false,
-          }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-        if (mounted) setRows(merged);
-      } catch (e) {
+    getPRs()
+      .then((prs) => {
+        if (!mounted) return;
+        setRows([...(prs ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch((e) => {
         if (mounted) setErr(e.message || 'Could not load PRs');
-      }
-    })();
+      });
     return () => { mounted = false; };
   }, []);
 
