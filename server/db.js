@@ -85,6 +85,36 @@ export function initSchema() {
       weight real not null
     );
 
+    create table if not exists rehab_state (
+      id integer primary key check (id = 1),
+      current_phase integer not null default 1 check (current_phase between 1 and 4),
+      baseline_machine text,
+      baseline_healthy_8rm real,
+      baseline_injured_8rm real,
+      baseline_next_am integer,
+      milestones text not null default '{}',
+      updated_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+
+    insert or ignore into rehab_state (id, current_phase, milestones) values (1, 1, '{}');
+
+    create table if not exists rehab_logs (
+      id text primary key,
+      logged_on text not null,
+      phase integer not null check (phase between 1 and 4),
+      healthy_load real,
+      injured_load real,
+      pain_during integer,
+      next_am_pain integer,
+      traffic_light text not null default 'green' check (traffic_light in ('green','yellow','red')),
+      notes text,
+      completed_exercises text not null default '[]',
+      created_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+
+    create index if not exists idx_rehab_logs_date
+      on rehab_logs (logged_on desc, created_at desc);
+
     create index if not exists idx_set_logs_exercise_completed
       on set_logs (exercise_id, completed_at desc);
 
@@ -186,3 +216,19 @@ export const mapExerciseState = (r) =>
 
 export const mapSetLog = (r) =>
   r ? { ...r, skipped: Boolean(r.skipped) } : null;
+
+export const mapRehabState = (r) =>
+  r
+    ? {
+        ...r,
+        milestones: r.milestones ? JSON.parse(r.milestones) : {},
+      }
+    : null;
+
+export const mapRehabLog = (r) =>
+  r
+    ? {
+        ...r,
+        completed_exercises: r.completed_exercises ? JSON.parse(r.completed_exercises) : [],
+      }
+    : null;

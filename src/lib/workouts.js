@@ -178,3 +178,17 @@ export const updateSetLog = (setLogId, { actual_weight, actual_reps, notes }) =>
 export const getProgressData = () => api('/api/progress');
 
 export const getPRs = () => api('/api/prs');
+
+export const getRehabData = () => api('/api/rehab');
+
+export const updateRehabState = (patch) =>
+  api('/api/rehab/state', { method: 'PATCH', body: patch });
+
+export const createRehabLog = (entry) =>
+  api('/api/rehab/logs', { method: 'POST', body: entry });
+
+export const updateRehabLog = (id, patch) =>
+  api(`/api/rehab/logs/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+
+export const deleteRehabLog = (id) =>
+  api(`/api/rehab/logs/${encodeURIComponent(id)}`, { method: 'DELETE' });

@@ -1,7 +1,8 @@
-import { DumbbellIcon, HistoryIcon, TrendIcon, TrophyIcon } from './Icons';
+import { ActivityIcon, DumbbellIcon, HistoryIcon, TrendIcon, TrophyIcon } from './Icons';
 
 const TABS = [
   { id: 'home', label: 'Train', Icon: DumbbellIcon },
+  { id: 'rehab', label: 'Rehab', Icon: ActivityIcon },
   { id: 'history', label: 'History', Icon: HistoryIcon },
   { id: 'progress', label: 'Progress', Icon: TrendIcon },
   { id: 'prs', label: 'PRs', Icon: TrophyIcon },
@@ -13,7 +14,7 @@ export default function TabBar({ active, onChange }) {
       aria-label="Main navigation"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 dark:border-zinc-800/80 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="mx-auto max-w-md grid grid-cols-4 h-16">
+      <div className="mx-auto max-w-md grid grid-cols-5 h-16">
         {TABS.map(({ id, label, Icon }) => {
           const isActive = active === id;
           return (

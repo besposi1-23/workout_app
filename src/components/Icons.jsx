@@ -187,3 +187,11 @@ export function EditIcon({ className = 'w-4 h-4' }) {
     </svg>
   );
 }
+
+export function ActivityIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  );
+}

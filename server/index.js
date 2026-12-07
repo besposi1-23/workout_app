@@ -3,7 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { db, DB_PATH, initSchema, mapExercise, mapExerciseState, mapSetLog, mapSlot, seedIfEmpty } from './db.js';
+import {
+  db,
+  DB_PATH,
+  initSchema,
+  mapExercise,
+  mapExerciseState,
+  mapRehabLog,
+  mapRehabState,
+  mapSetLog,
+  mapSlot,
+  seedIfEmpty,
+} from './db.js';
 import { calibrate, evaluate, pickRotation, prescribeFor } from '../src/lib/progression.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -450,6 +461,115 @@ app.get('/api/prs', (_req, res) => {
   );
 });
 
+// Calf / Soleus Rehab state & tracking logs
+app.get('/api/rehab', (_req, res) => {
+  const state = mapRehabState(db.prepare('select * from rehab_state where id = 1').get());
+  const logs = db
+    .prepare('select * from rehab_logs order by logged_on desc, created_at desc limit 100')
+    .all()
+    .map(mapRehabLog);
+  res.json({ state, logs });
+});
+
+app.patch('/api/rehab/state', (req, res) => {
+  const curr = mapRehabState(db.prepare('select * from rehab_state where id = 1').get());
+  const b = req.body ?? {};
+  const next = {
+    current_phase: b.current_phase != null ? Math.min(4, Math.max(1, Number(b.current_phase))) : curr.current_phase,
+    baseline_machine: b.baseline_machine !== undefined ? b.baseline_machine : curr.baseline_machine,
+    baseline_healthy_8rm: b.baseline_healthy_8rm !== undefined ? b.baseline_healthy_8rm : curr.baseline_healthy_8rm,
+    baseline_injured_8rm: b.baseline_injured_8rm !== undefined ? b.baseline_injured_8rm : curr.baseline_injured_8rm,
+    baseline_next_am: b.baseline_next_am !== undefined ? b.baseline_next_am : curr.baseline_next_am,
+    milestones: b.milestones !== undefined ? b.milestones : curr.milestones,
+  };
+  const now = new Date().toISOString();
+  db.prepare(`
+    update rehab_state set
+      current_phase = ?,
+      baseline_machine = ?,
+      baseline_healthy_8rm = ?,
+      baseline_injured_8rm = ?,
+      baseline_next_am = ?,
+      milestones = ?,
+      updated_at = ?
+    where id = 1
+  `).run(
+    next.current_phase,
+    next.baseline_machine ?? null,
+    next.baseline_healthy_8rm ?? null,
+    next.baseline_injured_8rm ?? null,
+    next.baseline_next_am ?? null,
+    JSON.stringify(next.milestones ?? {}),
+    now
+  );
+  res.json(mapRehabState(db.prepare('select * from rehab_state where id = 1').get()));
+});
+
+app.post('/api/rehab/logs', (req, res) => {
+  const b = req.body ?? {};
+  if (!b.logged_on) return res.status(400).json({ error: 'logged_on is required' });
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const phase = Math.min(4, Math.max(1, Number(b.phase || 1)));
+  const light = ['green', 'yellow', 'red'].includes(b.traffic_light) ? b.traffic_light : 'green';
+  db.prepare(`
+    insert into rehab_logs (
+      id, logged_on, phase, healthy_load, injured_load,
+      pain_during, next_am_pain, traffic_light, notes, completed_exercises, created_at
+    ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    b.logged_on,
+    phase,
+    b.healthy_load ?? null,
+    b.injured_load ?? null,
+    b.pain_during ?? null,
+    b.next_am_pain ?? null,
+    light,
+    b.notes ?? null,
+    JSON.stringify(Array.isArray(b.completed_exercises) ? b.completed_exercises : []),
+    now
+  );
+  res.json(mapRehabLog(db.prepare('select * from rehab_logs where id = ?').get(id)));
+});
+
+app.patch('/api/rehab/logs/:id', (req, res) => {
+  const curr = mapRehabLog(db.prepare('select * from rehab_logs where id = ?').get(req.params.id));
+  if (!curr) return res.status(404).json({ error: 'Rehab log not found' });
+  const b = req.body ?? {};
+  const light = ['green', 'yellow', 'red'].includes(b.traffic_light) ? b.traffic_light : curr.traffic_light;
+  db.prepare(`
+    update rehab_logs set
+      logged_on = ?,
+      phase = ?,
+      healthy_load = ?,
+      injured_load = ?,
+      pain_during = ?,
+      next_am_pain = ?,
+      traffic_light = ?,
+      notes = ?,
+      completed_exercises = ?
+    where id = ?
+  `).run(
+    b.logged_on ?? curr.logged_on,
+    b.phase != null ? Math.min(4, Math.max(1, Number(b.phase))) : curr.phase,
+    b.healthy_load !== undefined ? b.healthy_load : curr.healthy_load,
+    b.injured_load !== undefined ? b.injured_load : curr.injured_load,
+    b.pain_during !== undefined ? b.pain_during : curr.pain_during,
+    b.next_am_pain !== undefined ? b.next_am_pain : curr.next_am_pain,
+    light,
+    b.notes !== undefined ? b.notes : curr.notes,
+    JSON.stringify(Array.isArray(b.completed_exercises) ? b.completed_exercises : curr.completed_exercises),
+    req.params.id
+  );
+  res.json(mapRehabLog(db.prepare('select * from rehab_logs where id = ?').get(req.params.id)));
+});
+
+app.delete('/api/rehab/logs/:id', (req, res) => {
+  db.prepare('delete from rehab_logs where id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
 // Full data export (used by Settings -> Export CSV / JSON)
 app.get('/api/export', (_req, res) => {
   res.json({
@@ -461,6 +581,8 @@ app.get('/api/export', (_req, res) => {
     sessions: db.prepare('select * from workout_sessions order by started_at desc').all(),
     set_logs: db.prepare('select * from set_logs order by completed_at desc').all().map(mapSetLog),
     body_weight_logs: db.prepare('select * from body_weight_logs order by logged_on desc').all(),
+    rehab_state: mapRehabState(db.prepare('select * from rehab_state where id = 1').get()),
+    rehab_logs: db.prepare('select * from rehab_logs order by logged_on desc, created_at desc').all().map(mapRehabLog),
   });
 });
 

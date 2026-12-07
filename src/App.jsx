@@ -5,6 +5,7 @@ import { syncOfflineQueue } from './lib/workouts';
 import TabBar from './components/TabBar';
 import SettingsSheet from './components/SettingsSheet';
 import HomeView from './views/HomeView';
+import RehabView from './views/RehabView';
 import WorkoutView from './views/WorkoutView';
 import HistoryView from './views/HistoryView';
 import ProgressView from './views/ProgressView';
@@ -75,6 +76,9 @@ export default function App() {
                 onStartWorkout={(day, resumeSession = null) => setView({ name: 'workout', day, resumeSession })}
                 onOpenSettings={() => setSettingsOpen(true)}
               />
+            )}
+            {view.name === 'rehab' && (
+              <RehabView settings={settings} onOpenSettings={() => setSettingsOpen(true)} />
             )}
             {view.name === 'history' && <HistoryView onOpenSettings={() => setSettingsOpen(true)} />}
             {view.name === 'progress' && <ProgressView onOpenSettings={() => setSettingsOpen(true)} />}
