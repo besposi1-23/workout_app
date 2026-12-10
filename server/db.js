@@ -199,6 +199,31 @@ export function seedIfEmpty() {
   tx();
 }
 
+/** Idempotent program updates applied automatically on startup for existing databases. */
+export function applyProgramUpdates() {
+  const tx = db.transaction(() => {
+    const existingEx = db.prepare('select id from exercises where name = ?').get('Hex bar deadlift');
+    if (!existingEx) {
+      db.prepare(`
+        insert into exercises (id, name, pool, muscle_group, is_bodyweight, increment, sort_order)
+        values (?, 'Hex bar deadlift', 'hex_bar_deadlift', 'legs', 0, 10, 1)
+      `).run(crypto.randomUUID());
+    }
+
+    const existingSlot = db
+      .prepare("select id from program_slots where day_type = 'legs' and pool = 'hex_bar_deadlift'")
+      .get();
+    if (!existingSlot) {
+      db.prepare("update program_slots set position = position + 1 where day_type = 'legs'").run();
+      db.prepare(`
+        insert into program_slots (id, day_type, position, pool, sets, rep_min, rep_max, optional)
+        values (?, 'legs', 1, 'hex_bar_deadlift', 3, 6, 10, 0)
+      `).run(crypto.randomUUID());
+    }
+  });
+  tx();
+}
+
 // Helpers to normalize SQLite rows to the exact JS shapes used by the app & progression engine
 export const mapExercise = (r) =>
   r ? { ...r, is_bodyweight: Boolean(r.is_bodyweight) } : null;

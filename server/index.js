@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
+  applyProgramUpdates,
   db,
   DB_PATH,
   initSchema,
@@ -23,6 +24,7 @@ const PORT = Number(process.env.PORT || 3000);
 
 initSchema();
 seedIfEmpty();
+applyProgramUpdates();
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
